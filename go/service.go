@@ -248,6 +248,10 @@ func (s *Service) StartWithOptions(ctx context.Context, opts RunOptions) core.Re
 		return core.Fail(startErr)
 	}
 
+	if proc.killGroup {
+		attachProcessGroup(cmd.Process.Pid)
+	}
+
 	proc.mu.Lock()
 	proc.Status = StatusRunning
 	proc.mu.Unlock()
@@ -314,11 +318,20 @@ func (s *Service) StartWithOptions(ctx context.Context, opts RunOptions) core.Re
 
 		// Wait for process exit
 		err := cmd.Wait()
+		if proc.killGroup {
+			releaseProcessGroup(cmd.Process.Pid)
+		}
 
 		duration := time.Since(proc.StartedAt)
 		exit := classifyProcessExit(err)
 
 		proc.mu.Lock()
+		if proc.killRequested && exit.status == StatusExited && exit.exitCode != 0 && core.OS() == "windows" {
+			// Windows has no signals to read back: a non-zero exit after our own
+			// kill is the kill (TerminateProcess/TerminateJobObject exit 1).
+			exit = processExit{status: StatusKilled, exitCode: -1, signalName: "SIGKILL",
+				err: core.E("Service.StartWithOptions", "process was killed", nil)}
+		}
 		proc.Duration = duration
 		proc.ExitCode = exit.exitCode
 		proc.Status = exit.status
