@@ -27,17 +27,20 @@ type ManagedProcess struct {
 	ExitCode  int
 	Duration  time.Duration
 
-	cmd          *core.Cmd
-	ctx          context.Context
-	cancel       context.CancelFunc
-	output       *RingBuffer
-	stdin        goio.WriteCloser
-	done         chan struct{}
-	mu           sync.RWMutex
-	gracePeriod  time.Duration
-	killGroup    bool
-	killNotified bool
-	killSignal   string
+	cmd         *core.Cmd
+	ctx         context.Context
+	cancel      context.CancelFunc
+	output      *RingBuffer
+	stdin       goio.WriteCloser
+	done        chan struct{}
+	mu          sync.RWMutex
+	gracePeriod time.Duration
+	killGroup   bool
+	// killRequested: this service killed it. Windows exits carry no signal,
+	// so this is how a kill is told apart from the process exiting itself.
+	killRequested bool
+	killNotified  bool
+	killSignal    string
 }
 
 // Process is kept as an alias for ManagedProcess for compatibility.
@@ -168,6 +171,7 @@ func (p *ManagedProcess) kill() core.Result {
 		return core.Ok(false)
 	}
 
+	p.killRequested = true
 	if p.killGroup {
 		if r := processKillGroup(p.cmd.Process.Pid); !r.OK {
 			return r
@@ -190,6 +194,7 @@ func (p *ManagedProcess) killTree() core.Result {
 		return core.Ok(false)
 	}
 
+	p.killRequested = true
 	if r := processKillGroup(p.cmd.Process.Pid); !r.OK {
 		return r
 	}

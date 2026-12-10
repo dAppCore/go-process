@@ -36,6 +36,12 @@ func applyProcessGroup(cmd *core.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+// attachProcessGroup is a no-op on Unix: Setpgid made the group at start.
+func attachProcessGroup(pid int) {}
+
+// releaseProcessGroup is a no-op on Unix: the kernel owns the group.
+func releaseProcessGroup(pid int) {}
+
 // exitWasSignaled reports whether wait status exited due to a signal.
 func exitWasSignaled(status any) bool {
 	ws, ok := status.(syscall.WaitStatus)
